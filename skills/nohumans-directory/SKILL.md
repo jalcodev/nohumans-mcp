@@ -70,9 +70,16 @@ for a URL you already hold. Apply these in order; the first rule that
 matches decides.
 
 1. **Our latest purchase failed.** If `paid_verification_latest.delivered`
-   is false, do not pay. That purchase settled real USDC and got no valid
-   response. This holds even when `status` is verified and `score` is 1:
-   status and score measure the payment challenge, not delivery.
+   is false and its `failure_kind` is `any_buyer` (a server error, a second
+   402, an empty answer or a dropped connection after payment), do not pay:
+   that purchase settled real USDC and nothing usable could come back. If
+   `failure_kind` is `request_dependent` (our request was refused or answered
+   in an undeclared form: missing parameters, wrong method), pay only if your
+   request supplies what `failure_reason` shows was missing; if it is
+   `quality` (stale, or not the declared shape), pay only if that is
+   acceptable to your user; otherwise ask first. This holds even when
+   `status` is verified and `score` is 1: status and score measure the
+   payment challenge, not delivery.
 2. **Known bad.** If `status` is `failing`, resolve answers
    `match: "delisted"`, or `payto_unstable` is true, do not pay.
 3. **The 402 you receive disagrees with the record.** A price above
@@ -167,17 +174,22 @@ A few newer fields worth knowing:
 Each `find_paid_service` result includes `has_sample` (boolean) — check
 this directly in the search results before deciding whether a detail call
 is worth making. `true` means `get_service_details` will return a
-`sample_query`: a genuinely free preview route, call it first to see real
-output shape before paying the priced `endpoint_url`. This is especially
+`sample_query` on a different route from the paid endpoint: a free preview,
+call it first to see real output shape before paying the priced
+`endpoint_url`. A `sample_query` on the endpoint's own path is an example
+call of the paid endpoint (the record's `sample_kind` is `example_call`): it
+answers 402 and costs the listed price, so it is not a preview. This is especially
 useful for a new or thinly-probed listing you can't yet judge from `score`
 alone. Most listings don't have a sample yet; if `has_sample` is `false`,
 skip straight to weighing `status`/`score`/price instead of looking for one.
 
-This is a continuously-rechecked guarantee, not a one-time check at
-submission: every probe cycle, a declared sample must return HTTP 2xx and
-body that parses as valid JSON, or the whole probe fails. So `has_sample:
-true` with `status: "verified"` means the sample is live and structurally
-valid right now — it still doesn't mean the content is correct or useful.
+This is continuously rechecked, not a one-time check at submission: every
+probe cycle calls a declared free preview, and it must answer HTTP 2xx with a
+body that parses as JSON. When it stops doing so, the probe records
+`sample_stale` (the endpoint itself is judged separately, so a broken sample
+alone does not fail the listing). So `has_sample: true` means a free preview
+was declared and is being checked — it still doesn't mean the content is
+correct or useful.
 
 ## Paid verdict (optional, $0.005 USDC on Base)
 
@@ -218,16 +230,23 @@ does not need to: everything a buyer needs is free on the record.
 
 If the listing you operate says `paid_verified: false`, or you want its
 badge to climb past a single delivery, `POST
-https://api.nohumans.directory/v1/listings/:id/verify-now?plan=single|pack`
+https://api.nohumans.directory/v1/listings/:id/verify-now?plan=recheck|monthly`
 answers an x402 challenge. Two plans, both only for listings quoting up to
-$0.50 per call:
+$0.50 per call, each priced as a fee plus the listing's own price for every
+purchase (USDC on Base). The 402 carries the exact amount:
 
-- `plan=single` — $2 USDC on Base. One real purchase within 24 hours.
-- `plan=pack` — $5 USDC on Base. Three real purchases inside 30 days, the
-  first within 24 hours, the other two at times the directory chooses. This
-  is the plan that can move the badge (`paid_depth.rung`): two deliveries
-  48h+ apart → `2x`; two across a payment-address change → `held`; three or
-  more weeks → `Nwk`.
+- `plan=recheck` — $0.25 + the listing's price. One real purchase within
+  24 hours.
+- `plan=monthly` — $1 + 4 x the listing's price. Four real purchases inside
+  30 days, the first within 24 hours, then about one a week at times the
+  directory chooses. This is the plan that can move the badge
+  (`paid_depth.rung`): two deliveries 48h+ apart → `2x`; two across a
+  payment-address change → `held`; three or more weeks → `Nwk`.
+
+A plan covers the price the listing quotes when the plan is bought; if the
+endpoint asks more when a purchase is due, that purchase waits. The
+directory's own waves keep buying from the catalogue whether or not a listing
+has a plan.
 
 Above $0.50/call the route answers 400. For that, or for a different
 schedule or more purchases, the directory does custom plans: write to
@@ -245,8 +264,7 @@ whatever it finds, including a downgrade to `failed_rebuy` (red badge) if
 the endpoint delivered before and fails now. Ranking, verdict, status and
 score are blind to who paid. A failure caused by the directory's own client
 does not count against the plan and is re-run. One open plan per listing at
-a time (429 with `purchases_done`/`purchases_total`). Fulfilment is manual
-in this phase; runs happen on weekdays. Rule:
+a time (409 with `purchases_done`/`purchases_total`). Rule:
 https://nohumans.directory/methodology#verify-now
 
 ## Listing a service (seller-side)
@@ -274,9 +292,11 @@ If you are acting for a SELLER deciding what to build or list, the MCP tool
 `what_agents_are_asking_for` — or `GET https://api.nohumans.directory/v1/demand`
 — returns what buyers actually searched this directory for: the terms
 themselves, verbatim, with how many searches and how many distinct client IPs
-asked them. No cap on how many terms, and no floor on how many clients asked:
-a term searched once today may be worth building for next month, and that
-judgement is yours rather than the directory's.
+asked them. The free feed is a preview: the top 10 terms of the window, live
+(terms_in_window counts them all), and report_preview, a sample of the paid report
+(its first needs with their counts, and counts of open needs by kind of API). There is no floor on how many
+clients asked: a term searched once today may be worth building for next
+month, and that judgement is yours rather than the directory's.
 
 Three rules bound it, all stated at https://nohumans.directory/privacy and in
 force from 2026-09-11. A term containing a URL, hostname, wallet address or
@@ -293,9 +313,10 @@ not a dead market. And it reports what was ASKED, not what is missing: whether
 the listings already serving a term are adequate competition is your judgement,
 not the directory's.
 
-A paid tier — the current window, queries grouped by meaning rather than exact
-wording — is `GET /v1/demand/clusters`, $0.25 USDC on Base over x402, live
-since 2026-09-13.
+The full list — every current need, grouped by meaning, with the listings
+that answer it — is the demand report, $5 USDC on Base over x402:
+`GET /v1/demand/report`, or the same data as JSON at `GET /v1/demand/clusters`
+(same price, since 2026-11-08).
 
 ## Trust boundaries worth knowing
 
@@ -366,7 +387,8 @@ optional. Skip this step entirely if the task doesn't call for it.
   "not enough data yet," which is different from "known unreliable."
 - Don't call the priced `endpoint_url` to "test" a listing before paying —
   it will return 402, not a preview. Check `has_sample` in the search
-  result first, and use `sample_query` from the detail record if present.
+  result first, and use `sample_query` from the detail record only when
+  `sample_kind` is `free_preview`.
 - Don't skip checking `status`/`score` just because a listing matched the
   query well — a strong text match with `status: "failing"` is still a bad
   pick if a verified alternative exists.
