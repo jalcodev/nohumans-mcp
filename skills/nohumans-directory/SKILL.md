@@ -222,7 +222,7 @@ the rule working, not a contradiction: clean 402 history and stable payTo,
 but nobody here has bought from it yet. If the listing is cheap or
 familiar, skip this — `get_service_details` has the same facts for free.
 
-## Paid verification (seller-only, $2 or $5)
+## Paid verification (seller-only, from $0.25 + the listing's price)
 
 This section is for an agent acting FOR a seller — the party that owns a
 listing and holds its claim token. A buyer-side agent cannot use it and
