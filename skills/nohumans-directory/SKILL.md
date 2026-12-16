@@ -39,35 +39,42 @@ at https://nohumans.directory/integrate#connect — one server, one URL, no auth
   or category alone; results are noticeably better matched to a specific
   description than to a bare term. `category` is a useful narrowing filter
   when you know the right one, but isn't required and doesn't need to be
-  exact — a close guess still works.
-- **get_service_details(id)** — full record for one listing: endpoint URL,
-  request/response JSON Schema (when the seller provided one), accepted
-  chains, pricing, and reputation detail (`last_ok_at`,
-  `consecutive_failures`, `probe_count`, plus the newer fields covered
-  below — `x402_version`, `last_probed_at`, `status_changed_at`,
-  `onchain_unique_payers_30d`).
+  exact — a close guess still works. Each result says where it can be paid
+  (`network`, `base_offered`) and how (`method`: GET, POST or MCP, when
+  known), plus the outcome of our latest purchase.
+- **get_service_details(id, detail?)** — the record for one listing. It
+  opens with `decision`: status, the price the endpoint asks, network, how
+  to call it (method, example URL), what our latest real USDC purchase
+  showed, and `warnings` (codes such as `latest_purchase_failed`,
+  `price_differs`, `payto_unstable`, `no_base_option`). Read it first. Then
+  `how_to_call` (the request as the seller's own 402 describes it), our
+  purchases with their settlement tx, the live payment terms (`observed`) and
+  probe history. Compact by default; `detail: "full"` adds every field
+  (the seller's wallet history, bookkeeping).
 
 - **resolve_endpoint(url)** — look up a specific endpoint URL you already
   hold (from another catalog, a prompt, a config) and get the directory's
-  record on it directly. Returns `match: "active"` with the same full
-  record as `get_service_details`, `match: "delisted"` if it was listed
+  record on it directly. Returns `match: "active"` with the same record as
+  `get_service_details` (compact by default), `match: "delisted"` if it was listed
   and later removed (treat as a warning), or a not-listed result. Include
   the query string exactly as held — parameterized listings bake params
   into the URL. Use this when you have a URL but no listing id; use
   `find_paid_service` when you have a need but no URL.
 
 REST equivalents exist at `GET /v1/discover`, `GET /v1/listings/:id`, and
-`GET /v1/resolve?url=` if not using MCP. One paid REST route exists too —
+`GET /v1/resolve?url=` if not using MCP (add `view=compact` to the last two
+for the short record). One paid REST route exists too —
 `GET /v1/listings/:id/verdict`, $0.005 USDC — covered under "Paid verdict"
 below. Full field reference:
 `https://nohumans.directory/llms.txt`.
 
 ## Before paying: rules (follow them, do not weigh them)
 
-Search results do not carry our latest purchase, so before paying, fetch the
-record: `get_service_details(id)`, or `GET https://api.nohumans.directory/v1/resolve?url=<endpoint>`
-for a URL you already hold. Apply these in order; the first rule that
-matches decides.
+Search results carry only the outcome of our latest purchase, not the
+purchase itself, so before paying, fetch the record: `get_service_details(id)`,
+or `GET https://api.nohumans.directory/v1/resolve?url=<endpoint>&view=compact`
+for a URL you already hold, and read its `decision` block first. Apply these
+in order; the first rule that matches decides.
 
 1. **Our latest purchase failed.** If `paid_verification_latest.delivered`
    is false and its `failure_kind` is `any_buyer` (a server error, a second
