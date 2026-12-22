@@ -598,5 +598,6 @@
       }
     }
   ],
-  "version": "1.0.0"
+  "version": "1.0.0",
+  "icon": "https://nohumans.directory/favicon.svg"
 }
