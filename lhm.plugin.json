@@ -24,7 +24,7 @@
     {
       "name": "find_paid_service",
       "title": "Find a paid service",
-      "description": "Search paid x402 APIs and datasets by need. Ranked: verified first, then probe score, then price. Each result carries what you choose on: status, score (0..1), evidence_tier, paid_verified (we bought it with real USDC and it delivered), latest_purchase_delivered (false = our most recent paid purchase took real USDC and did not deliver: do not pay it), has_sample (a cheap preview exists), price. Relevance comes from the query text; a specific need in plain words matches best. Zero results means nothing listed matches. Results are dated evidence, not guarantees. Returns a summary per listing; detail='full' returns every field. Free, read-only.",
+      "description": "Search paid x402 APIs and datasets by need. Ranked: verified listings first; within them, those that match all your words, then probe score with closeness in meaning and our purchase evidence (a failed purchase moves a listing down), then price. Each result carries what you choose on: status, score (0..1), price_amount (the price the endpoint asks), network and base_offered (where it can be paid), method (GET, POST or MCP, when known), evidence_tier, paid_verified (we bought it with real USDC and it delivered), latest_purchase_delivered (false = our most recent paid purchase took real USDC and did not deliver; then latest_purchase_failure_kind says whom it would fail: any_buyer = do not pay it, request_dependent = our request was refused and yours may work if it supplies what was missing, quality = an answer came but not as promised), has_sample (a cheap preview exists). A specific need in plain words matches best; zero results means nothing listed matches. Results are dated evidence, not guarantees. Returns a summary per listing; detail='full' returns every field. Free, read-only.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -39,42 +39,42 @@
               "data.other",
               "data.web",
               "compute.tools",
-              "data.geo",
               "data.markets",
+              "data.geo",
               "compute.llm",
               "compute.media",
               "data.weather",
               "data.fx",
               "tools.verification",
-              "data.social",
-              "data.intelligence",
-              "data.stocks",
-              "data.news",
-              "data.macro",
-              "data.defi",
               "infra.validation",
-              "data.misc",
+              "data.social",
               "data.onchain",
-              "data.search",
+              "data.stocks",
+              "data.intelligence",
+              "data.macro",
+              "data.news",
+              "data.defi",
               "data.company",
+              "data.search",
               "data.derivatives",
-              "Finance",
               "data.security",
+              "Finance",
+              "Utilities",
+              "data.health",
               "data.github",
               "data.research",
-              "infra.trust",
-              "infra.scraping",
-              "data.health",
-              "infra.discovery",
-              "data",
-              "data.contacts",
-              "developer.x402-audit",
-              "infra.utility",
-              "data.enrichment",
               "data.government",
+              "infra.scraping",
+              "data.misc",
+              "data",
+              "infra.trust",
+              "infra.discovery",
+              "developer.x402-audit",
+              "data.enrichment",
+              "infra.utility",
+              "developer-tools",
               "data.x402",
-              "infra.inference",
-              "Utilities"
+              "data.contacts"
             ],
             "description": "Optional filter: one of the most-populated categories. Omit if none fits; query text still finds long-tail ones."
           },
@@ -186,6 +186,12 @@
                     "null"
                   ]
                 },
+                "latest_purchase_failure_kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "has_sample": {
                   "type": "boolean"
                 },
@@ -202,6 +208,24 @@
                   }
                 },
                 "last_probed_at_iso": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "network": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "base_offered": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "method": {
                   "type": [
                     "string",
                     "null"
@@ -249,13 +273,22 @@
     {
       "name": "get_service_details",
       "title": "Get a paid service's full record",
-      "description": "Full record for one listing id: request and response schemas, sample_query, observed 402 terms (network, payTo, scheme, x402 version), reputation detail, and paid_verification (our latest real USDC purchase, with its settlement tx where proven). Useful before paying: it shows the exact request shape and current reliability. Every timestamp has an _iso twin; on-chain counts describe the seller's wallet, usually shared by several listings, not this endpoint. Free, read-only.",
+      "description": "One listing's record by id. It opens with decision: status, the price the endpoint asks, network, how to call it (method, example URL), what our latest real USDC purchase showed, and warnings. Then how_to_call (the request as the seller's own 402 describes it), our purchases with their settlement tx, the live payment terms (observed) and probe history. detail='compact' (default) keeps what you need to decide and call; detail='full' returns every field. Dated evidence, not a safety rating. Free, read-only.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
             "description": "Listing id: the id field of a search result, e.g. f094faea-d9d."
+          },
+          "detail": {
+            "type": "string",
+            "enum": [
+              "compact",
+              "full"
+            ],
+            "default": "compact",
+            "description": "compact (default): the decision, how to call it and our evidence. full: every field, including the seller's wallet history."
           }
         },
         "required": [
@@ -277,27 +310,16 @@
           "endpoint_url": {
             "type": "string"
           },
-          "category": {
-            "type": "string"
+          "decision": {
+            "type": "object",
+            "additionalProperties": true
           },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "api",
-              "agent"
-            ]
-          },
-          "price_amount": {
-            "type": "number"
-          },
-          "price_currency": {
-            "type": "string"
-          },
-          "chains": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          "how_to_call": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true
           },
           "status": {
             "type": "string",
@@ -307,44 +329,23 @@
               "failing"
             ]
           },
-          "score": {
-            "type": [
-              "number",
-              "null"
-            ]
+          "price_amount": {
+            "type": "number"
           },
-          "probe_count": {
-            "type": [
-              "integer",
-              "null"
-            ]
+          "price_currency": {
+            "type": "string"
           },
-          "probes_passed": {
-            "type": [
-              "integer",
-              "null"
-            ]
+          "evidence_tier": {
+            "type": "string"
           },
-          "probes_failed": {
+          "purchase_state": {
             "type": [
-              "integer",
+              "string",
               "null"
             ]
           },
           "paid_verified": {
             "type": "boolean"
-          },
-          "paid_verified_at": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "paid_verified_at_iso": {
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "latest_purchase_delivered": {
             "type": [
@@ -352,234 +353,22 @@
               "null"
             ]
           },
-          "latest_purchase_at": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "latest_purchase_age_days": {
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "evidence_tier": {
-            "type": "string"
-          },
-          "evidence_note": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "onchain_payto_shared_listings": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "onchain_scope": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "onchain_wallet": {
-            "type": "object",
-            "additionalProperties": true
-          },
-          "onchain_unique_payers_30d": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "p50_latency_ms": {
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "p95_latency_ms": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "p99_latency_ms": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "has_sample": {
-            "type": "boolean"
-          },
-          "x402_version": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "response_mime": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "observed_network": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "last_probed_at": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "status_changed_at": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "verdict_age_seconds": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "report_score": {
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "report_count": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "distinct_payers": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "payment_protocols": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "mpp_methods": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string"
-            }
-          },
-          "sample_query": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "request_schema": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "additionalProperties": true
-          },
-          "response_schema": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "additionalProperties": true
-          },
-          "obs_network": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "obs_pay_to": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "obs_scheme": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "transport": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "payto_unstable": {
-            "type": "boolean"
-          },
-          "payto_sentinel": {
-            "type": "boolean"
-          },
           "paid_verification_latest": {
             "type": [
               "object",
               "null"
-            ]
-          },
-          "payto_distinct_recent": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "payto_note": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "paid_verification": {
-            "type": "object",
+            ],
             "additionalProperties": true
           },
-          "onchain_daily": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "object",
-              "additionalProperties": true
-            }
-          },
-          "onchain_shape": {
+          "observed": {
             "type": [
               "object",
               "null"
             ],
             "additionalProperties": true
           },
-          "kind_notes": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "additionalProperties": true
+          "view": {
+            "type": "string"
           }
         },
         "required": [
@@ -602,13 +391,22 @@
     {
       "name": "resolve_endpoint",
       "title": "Check an endpoint URL before paying",
-      "description": "Check an endpoint URL you already hold before paying it. Returns match 'active' with the listing's full record, 'delisted' (listed here, later removed), or 'unknown' (never checked here; absence is not a verdict either way). The record is dated evidence, not a safety rating. Free, read-only.",
+      "description": "Check an endpoint URL you already hold before paying it. Returns match 'active' with the listing's record (compact by default; it opens with decision: price asked, network, how to call, our latest purchase, warnings), 'delisted' (listed here, later removed), or 'unknown' (never checked here; absence is not a verdict either way). Dated evidence, not a safety rating. Free, read-only.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "url": {
             "type": "string",
             "description": "The endpoint URL as you hold it, including any query string."
+          },
+          "detail": {
+            "type": "string",
+            "enum": [
+              "compact",
+              "full"
+            ],
+            "default": "compact",
+            "description": "compact (default): the decision, how to call it and our evidence. full: every field, including the seller's wallet history."
           }
         },
         "required": [
