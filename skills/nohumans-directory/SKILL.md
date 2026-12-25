@@ -45,8 +45,9 @@ at https://nohumans.directory/integrate#connect — one server, one URL, no auth
 - **get_service_details(id, detail?)** — the record for one listing. It
   opens with `decision`: status, the price the endpoint asks, network, how
   to call it (method, example URL), what our latest real USDC purchase
-  showed, and `warnings` (codes such as `latest_purchase_failed`,
-  `price_differs`, `payto_unstable`, `no_base_option`). Read it first. Then
+  showed, and `warnings` (codes such as `cannot_be_paid`,
+  `latest_purchase_failed`, `price_differs`, `payto_unstable`,
+  `no_base_option`). Read it first. Then
   `how_to_call` (the request as the seller's own 402 describes it), our
   purchases with their settlement tx, the live payment terms (`observed`) and
   probe history. Compact by default; `detail: "full"` adds every field
@@ -63,16 +64,18 @@ at https://nohumans.directory/integrate#connect — one server, one URL, no auth
 
 REST equivalents exist at `GET /v1/discover`, `GET /v1/listings/:id`, and
 `GET /v1/resolve?url=` if not using MCP (add `view=compact` to the last two
-for the short record). One paid REST route exists too —
-`GET /v1/listings/:id/verdict`, $0.005 USDC — covered under "Paid verdict"
-below. Full field reference:
-`https://nohumans.directory/llms.txt`.
+for the short record). Search, records and checks are free. The paid extras
+(a one-word verdict, our purchase history of a listing, the demand report) are
+listed with their prices at `https://api.nohumans.directory/.well-known/x402`.
+Full field reference: `https://nohumans.directory/llms.txt`.
 
 ## Before paying: rules (follow them, do not weigh them)
 
-Search results carry only the outcome of our latest purchase, not the
-purchase itself, so before paying, fetch the record: `get_service_details(id)`,
-or `GET https://api.nohumans.directory/v1/resolve?url=<endpoint>&view=compact`
+Search results carry the outcome of our latest purchase
+(`latest_purchase_delivered`, `latest_purchase_failure_kind`) and `can_be_paid`,
+not the purchase itself or the live payment terms. So before paying, fetch the
+record: `get_service_details(id)`, or
+`GET https://api.nohumans.directory/v1/resolve?url=<endpoint>&view=compact`
 for a URL you already hold, and read its `decision` block first. Apply these
 in order; the first rule that matches decides.
 
@@ -88,7 +91,9 @@ in order; the first rule that matches decides.
    `status` is verified and `score` is 1: status and score measure the
    payment challenge, not delivery.
 2. **Known bad.** If `status` is `failing`, resolve answers
-   `match: "delisted"`, or `payto_unstable` is true, do not pay.
+   `match: "delisted"`, `payto_unstable` is true, or `can_be_paid` is false
+   (its payment request has a fault, so no payment can succeed; in the record:
+   `decision.pay.can_be_paid`), do not pay.
 3. **The 402 you receive disagrees with the record.** A price above
    `price_amount` or above your budget, a payTo different from
    `observed.pay_to` on the same network, or a resource URL that is not the
@@ -120,12 +125,13 @@ Every listing has a `status` and a `score`:
 `score` is 0-1, recency-weighted probe success — treat it as a tiebreaker
 among verified listings, not a substitute for checking `status` first.
 
-Default ranking is verified-first, then score, then price — so for most
-tasks the top result is already the right pick. Don't override this by
-sorting on price alone unless the task explicitly prioritizes cost over
-reliability.
+Ranking: verified first, then unverified, then failing. Within that, how well
+the listing matches your words and meaning together with its score, with a
+small lift when our latest purchase of it delivered and a drop when it failed;
+then price. Nobody can pay for a place. Two close results are worth comparing
+on `latest_purchase_delivered`, not on price alone.
 
-A few newer fields worth knowing:
+Other fields worth knowing:
 
 - **x402_version** (`1`, `2`, or `null`) — which protocol version the
   endpoint's own 402 challenge actually used last time it was checked.
@@ -144,13 +150,13 @@ A few newer fields worth knowing:
   the identical status and score can differ a lot here — one just
   recovered, one's been stable for weeks. For the full transition log
   behind that summary, see `GET /v1/listings/:id/history`.
-- **onchain_unique_payers_30d** (integer or `null`) — real, distinct
-  wallets that sent USDC to this listing's payment address on Base in the
-  last 30 days, from the directory's own index of chain data (since
-  2026-08-29; no ceiling). Different evidence from `score`: score proves an
-  endpoint answers correctly, this proves people are actually paying it.
-  The two are never combined into one number, and neither proves the
-  purchased output was any good — that's what payer reports are for.
+- **onchain_unique_payers_30d** (integer or `null`) — distinct wallets that
+  sent USDC to this listing's payment address on Base in the last 30 days,
+  from the directory's own index of chain data. Read it as a ceiling on the
+  number of customers, never a count of them: an owner funding its own wallet
+  counts too. It is different evidence from `score` (which shows that the
+  endpoint asks for payment correctly), and neither says the purchased output
+  was any good.
   Three companions, all on `get_service_details`:
   - `onchain_payto_shared_listings` — how many listings declare the same
     address. The figures belong to the address, not the route; never sum
@@ -164,17 +170,19 @@ A few newer fields worth knowing:
     transfer from a wallet), `other` (unclassified). USDC arriving at an
     address is not x402 revenue; when `plain` exceeds `eip3009`, treat the
     dollar figures as gross inflow, not x402.
-- **paid_verified** (boolean) — we paid this endpoint real USDC ourselves,
-  unprompted and at our own cost, and confirmed settlement on-chain before
-  recording whether it delivered. This is the one check probing cannot do:
-  a clean 402 handshake does not predict whether a paid call returns
-  anything. Absence of the flag means not yet attempted, never a negative.
-
-  Hundreds of endpoints have been paid this way; both the attempted and
-  delivered counts are floors that only rise, counted on each endpoint's
-  latest outcome. Live figures: GET /v1/stats — never hard-coded here,
-  so this document cannot go stale against them. Method and
-  what it does not establish: https://nohumans.directory/methodology
+- **paid_verified** (boolean) — we paid this endpoint real USDC, the payment
+  settled on-chain, and it delivered what its listing promised. This is the one
+  check probing cannot do: a clean 402 does not predict whether a paid call
+  returns anything. `false` does NOT mean "not tried": read `purchase_state`:
+  - `delivered` — our latest purchase delivered.
+  - `failed_rebuy` — it delivered before, and failed our latest purchase.
+  - `failed` — our latest purchase took the money and did not deliver, and none
+    before it did.
+  - `not_bought` — we have no settled purchase of it. No evidence either way.
+- **latest_purchase_age_days** — how old that evidence is. We buy listings
+  again over time, so it can change; read it together with `purchase_state`.
+  Live totals: `GET /v1/stats`. Method, and what a purchase does not prove:
+  https://nohumans.directory/methodology
 
 ## Before paying: check for a free sample
 
@@ -201,33 +209,35 @@ correct or useful.
 ## Paid verdict (optional, $0.005 USDC on Base)
 
 Everything above is free. When you are about to spend real money on one
-listing — more than a few cents, or a listing you can't judge from
-`status`/`score` alone — `GET https://api.nohumans.directory/v1/listings/:id/verdict`
-folds the whole record into one answer:
+listing and want a single answer, `GET
+https://api.nohumans.directory/v1/listings/:id/verdict` folds the record into:
 
 ```
 { "verdict": "pay" | "caution" | "avoid", "reasons": ["..."],
-  "status": "...", "verified_via": "GET"|"POST"|"MCP"|null,
-  "probe": {...}, "payto": {...}, "onchain_30d": {...},
-  "paid_verification": {...}, "price": {...} }
+  "latest_purchase": {...}, "payto": {...}, "price": {...},
+  "alternatives": [...] }
 ```
 
 It is an ordinary x402 v2 route: the unpaid call answers 402 with the terms
-in both the `payment-required` header and the body, and any v2 client pays
-it the same way it pays the endpoint you are vetting (`@x402/fetch` with
-`wrapFetchWithPayment`; `awal x402 pay <url>` on Coinbase's hosted wallet).
-Settlement goes through the CDP facilitator; the tx hash is in the
-`payment-response` header. The rule, in the order applied, is published at
-https://nohumans.directory/methodology#verdict — `avoid` on `failing`,
-an ungated latest probe, an unstable payTo, or a settled-but-failed paid
-call within 14 days; `caution` on `unverified`, a recently changed payTo,
-no paid delivery on record, low score, slow p95, or a price mismatch.
+in both the `payment-required` header and the body, and any v2 client can pay
+it (`@x402/fetch` with `wrapFetchWithPayment`; `awal x402 pay <url>` on
+Coinbase's hosted wallet). For up to 25 listings in one call:
+`GET /v1/verdicts?ids=a,b,c`, $0.10.
 
-Read `reasons`, not just the word. A real answer for a `verified` listing:
-`caution` — "no successful paid delivery on record from our scout". That is
-the rule working, not a contradiction: clean 402 history and stable payTo,
-but nobody here has bought from it yet. If the listing is cheap or
-familiar, skip this — `get_service_details` has the same facts for free.
+- `avoid`: status `failing`; the endpoint no longer asks for payment; an
+  unstable or burn payment address; a payment request no payment can match; an
+  agent identity demanded before a price; or our latest purchase, within 14
+  days, took the money and failed in a way any buyer would hit.
+- `caution`: `unverified`; our latest purchase failed in another way or longer
+  ago; never delivered to us; a payment address changed in the last 7 days and
+  not signed over; a low score; slow answers; a price that differs from the
+  listing; a test network.
+- `pay` otherwise.
+
+The full rule, in the order applied:
+https://nohumans.directory/methodology#verdict. Read `reasons`, not just the
+word. If the listing is cheap or familiar, skip this: `get_service_details`
+has the same facts for free.
 
 ## Paid verification (seller-only, from $0.25 + the listing's price)
 
@@ -252,8 +262,7 @@ purchase (USDC on Base). The 402 carries the exact amount:
 
 A plan covers the price the listing quotes when the plan is bought; if the
 endpoint asks more when a purchase is due, that purchase waits. The
-directory's own waves keep buying from the catalogue whether or not a listing
-has a plan.
+directory buys from the catalogue whether or not a listing has a plan.
 
 Above $0.50/call the route answers 400. For that, or for a different
 schedule or more purchases, the directory does custom plans: write to
@@ -266,7 +275,7 @@ Without it the route answers 401 and points at the claim flow. The unpaid
 request (price discovery) needs no token and answers an ordinary 402.
 
 What money buys is WHEN the purchases happen. It never buys the outcome:
-every purchase is graded exactly as a wave and published on the record
+every purchase is graded like any other of ours and published on the record
 whatever it finds, including a downgrade to `failed_rebuy` (red badge) if
 the endpoint delivered before and fails now. Ranking, verdict, status and
 score are blind to who paid. A failure caused by the directory's own client
@@ -281,7 +290,9 @@ endpoint_url, category, price_amount). From 2026-10-26 every new listing costs
 $0.25 USDC over x402 on the same POST (the unpaid POST answers 402 with the
 terms). The fee includes one real purchase of the endpoint by the directory's
 buyer within 48 hours of the listing first verifying, if it quotes $0.05 or less
-per call over HTTP 402; that purchase is published whatever it finds. Endpoints
+per call over HTTP 402 with a payment option on Base and the call only reads (it
+does not send, pay, post or change anything); that purchase is published whatever
+it finds. Endpoints
 whose URL path is `/mcp` or under `/mcp/` list free, with no purchase included,
 unless the URL also answers a plain HTTP 402 (then the fee applies, from 2026-11-02).
 Request-capture and mock hosts (webhook.site and the like) are refused.
@@ -301,27 +312,21 @@ If you are acting for a SELLER deciding what to build or list, the MCP tool
 themselves, verbatim, with how many searches and how many distinct client IPs
 asked them. The free feed is a preview: the top 10 terms of the window, live
 (terms_in_window counts them all), and report_preview, a sample of the paid report
-(its first needs with their counts, and counts of open needs by kind of API). There is no floor on how many
+(one complete need without its sellers' names, and counts of five more). There is no floor on how many
 clients asked: a term searched once today may be worth building for next
 month, and that judgement is yours rather than the directory's.
 
-Three rules bound it, all stated at https://nohumans.directory/privacy and in
-force from 2026-09-11. A term containing a URL, hostname, wallet address or
-email address is never published — it names a party rather than describing a
-need. Any term can be withheld by hand — on request, or on our own reading
-that it names a party — and the count of those removals is published.
-Sellers searching their own listings are excluded from the signal and counted
-separately. Whatever the rules removed is reported in `withheld`.
+What is never in it: a term containing a URL, hostname, wallet address or email
+address, and searches by sellers for their own listings. A term can also be
+withheld by hand, on request or because it names a party. `withheld` counts
+all of this. Rules: https://nohumans.directory/privacy#search-terms
 
-Two things to read carefully before acting on it. The window begins at the
-policy date and fills over thirty days, so `covered_days` and `coverage_note`
-tell you how much of it is real — an empty feed early on is the window's age,
-not a dead market. And it reports what was ASKED, not what is missing: whether
-the listings already serving a term are adequate competition is your judgement,
-not the directory's.
+It reports what was ASKED, not what is missing: whether the listings already
+serving a term are enough competition is your judgement. `clients` counts IP
+addresses, a ceiling on how many agents asked.
 
-The full list — every current need, grouped by meaning, with the listings
-that answer it — is the demand report, $5 USDC on Base over x402:
+The full list — every current need, with its callers and the sellers that
+delivered when we paid them — is the demand report, $5 USDC on Base over x402:
 `GET /v1/demand/report`, or the same data as JSON at `GET /v1/demand/clusters`
 (same price, since 2026-11-08).
 
@@ -332,10 +337,10 @@ sample, a stable payment destination, real payment volume. None of it
 verifies *who* is running the software behind that URL today. If a
 listing's payment address changes, reputation resets fully (score,
 probe_count, consecutive failures all zeroed) and status drops back to
-`unverified` immediately — an old high score never carries over to a new,
-unproven destination — but this can't tell a legitimate wallet rotation
-apart from a compromise, only that an unproven address hasn't inherited
-trust it didn't earn. A patient attacker who leaves the payment address
+`unverified` immediately, so an unproven address never inherits trust it
+didn't earn. The one exception: a change the old address signed over keeps the
+status and score, and the record says so (`observed.payto_change_signed_at`;
+sellers: `POST /v1/payto-handover`). A patient attacker who leaves the payment address
 untouched and returns well-formed responses can pass every check this
 directory runs. That's a structural limit of behavior-based verification,
 not a gap specific to one field.
@@ -346,7 +351,7 @@ After actually paying a listed endpoint and getting a result, you can
 report whether it delivered as expected:
 
 ```
-POST https://nohumans.directory/v1/reports
+POST https://api.nohumans.directory/v1/reports
 { "listing_id": "...", "ok": true, "tx_hash": "0x...",
   "payer_signature": "0x...", "detail": "optional" }
 ```
@@ -381,9 +386,9 @@ A report is evidence `paid_verified` cannot give you: our own paid probe
 shows the endpoint delivered something to us, while a report shows it
 delivered something useful to a buyer who actually needed it.
 
-Reports only affect ranking once
-3+ distinct payers have reported on a listing, so a single report won't
-move anything by itself, but it still contributes to that threshold.
+Reports count in ranking only when 3 or more distinct payers have reported on a
+listing and a later purchase of ours confirmed what they said. A single report
+moves nothing by itself, but it is published and counts toward that.
 
 Do not fabricate a `tx_hash` — invalid ones are rejected, and reporting is
 optional. Skip this step entirely if the task doesn't call for it.

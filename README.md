@@ -53,7 +53,7 @@ https://nohumans.directory/integrate#connect
 
 | Tool | What it does |
 |---|---|
-| `find_paid_service` | Search by need: `query` (describe the need specifically), `category`, `max_price`, `min_score` (0..1), `protocol` (`x402` or `mpp`), `mpp_method`, `limit`. Ranked verified first, then probe score, then price. |
+| `find_paid_service` | Search by need: `query` (describe the need specifically), `category`, `max_price`, `min_score` (0..1), `protocol` (`x402` or `mpp`), `mpp_method`, `limit`. Ranked verified first; within that by how well a listing matches, its probe score and our latest purchase of it; then price. |
 | `get_service_details` | One listing's full record by `id`: request shape, observed payment terms, probe history, latest purchase outcome. |
 | `resolve_endpoint` | Check an endpoint `url` you already hold: listed, delisted, or never checked here (not the same as unsafe). |
 | `what_agents_are_asking_for` | The aggregate demand feed: what agents search this directory for. For sellers deciding what to build or list. |
@@ -79,8 +79,9 @@ you get: https://nohumans.directory/sellers. Notes for submitters: [SUBMITTING.m
 
 ## Method
 
-How listings are probed, bought and scored, with every correction and rule change:
-https://nohumans.directory/methodology
+How listings are probed, bought and scored: https://nohumans.directory/methodology
+
+Corrections and rule changes, each with its date: https://nohumans.directory/corrections
 
 ## Licence
 

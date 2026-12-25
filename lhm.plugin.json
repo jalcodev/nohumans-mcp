@@ -230,6 +230,13 @@
                     "string",
                     "null"
                   ]
+                },
+                "can_be_paid": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "false: do not pay, its payment request has a fault and no payment can succeed. null: no such fault found (not a promise)."
                 }
               },
               "required": [
@@ -506,6 +513,9 @@
             "type": "string"
           },
           "total_queries": {
+            "type": "integer"
+          },
+          "queries_with_words": {
             "type": "integer"
           },
           "distinct_client_ips": {
