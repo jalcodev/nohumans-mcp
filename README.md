@@ -56,7 +56,7 @@ https://nohumans.directory/integrate#connect
 | `find_paid_service` | Search by need: `query` (describe the need specifically), `category`, `max_price`, `min_score` (0..1), `protocol` (`x402` or `mpp`), `mpp_method`, `limit`. Ranked verified first; within that by how well a listing matches, its probe score and our latest purchase of it; then price. |
 | `get_service_details` | One listing's full record by `id`: request shape, observed payment terms, probe history, latest purchase outcome. |
 | `resolve_endpoint` | Check an endpoint `url` you already hold: listed, delisted, or never checked here (not the same as unsafe). |
-| `what_agents_are_asking_for` | A free sample of the demand report: how much agents search here, and one need with its numbers. For sellers deciding what to build or list. |
+| `what_agents_are_asking_for` | A free sample of the demand report: one need with its numbers, and five more kinds of API. For sellers deciding what to build or list. |
 
 What the main fields mean (`status`, `score`, `paid_verified`, `latest_purchase_delivered`,
 `evidence_tier`) and the rules an agent should follow before paying:

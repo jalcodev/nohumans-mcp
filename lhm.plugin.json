@@ -461,7 +461,7 @@
     {
       "name": "what_agents_are_asking_for",
       "title": "What agents are asking for",
-      "description": "How much agents search this directory and for what, for deciding which x402 service to build or list: searches and callers of the last 30 days and of the 30 days before, one need from our demand report with its numbers (callers, searches per week, prices, how many sellers delivered when we paid them), and five more as kinds of API with counts. Rebuilt hourly; the same sample as https://nohumans.directory/state/demand. The words agents searched, every need by name and the sellers are in the paid report (GET /v1/demand/report). Callers are not buyers. To see who already sells something, use find_paid_service. Free, read-only.",
+      "description": "What agents search this directory for, for deciding which x402 service to build or list: one need of the last 30 days from our demand report with its numbers (callers, searches per week, prices, how many sellers delivered when we paid them), and five more as kinds of API with counts. Rebuilt hourly; the same sample as https://nohumans.directory/state/demand. The words agents searched, every need by name and the sellers are in the paid report (GET /v1/demand/report). Callers are not buyers. To see who already sells something, use find_paid_service. Free, read-only.",
       "inputSchema": {
         "type": "object",
         "properties": {},
@@ -484,19 +484,6 @@
             ],
             "additionalProperties": true,
             "properties": {
-              "searches": {
-                "type": "integer"
-              },
-              "callers": {
-                "type": "integer"
-              },
-              "month_before": {
-                "type": [
-                  "object",
-                  "null"
-                ],
-                "additionalProperties": true
-              },
               "needs_with_sellers": {
                 "type": "integer"
               },
@@ -528,15 +515,6 @@
           "window_ends_at": {
             "type": "integer"
           },
-          "total_queries": {
-            "type": "integer"
-          },
-          "queries_with_words": {
-            "type": "integer"
-          },
-          "distinct_client_ips": {
-            "type": "integer"
-          },
           "free_preview": {
             "type": "object",
             "additionalProperties": true
@@ -552,7 +530,6 @@
         },
         "required": [
           "window_days",
-          "total_queries",
           "top_needs"
         ],
         "additionalProperties": true
