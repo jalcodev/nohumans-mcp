@@ -461,24 +461,10 @@
     {
       "name": "what_agents_are_asking_for",
       "title": "What agents are asking for",
-      "description": "What agents searched this directory for, for deciding which x402 service to build or list. Terms ranked by how many distinct days they were asked, each with catalogue_top: the listings our own search already returns for it. A term being asked does not mean nothing serves it. The window ends live, rebuilt hourly (no delay since 2026-11-08; delay_hours and window_ends_at in the response say so); test traffic, sellers searching their own listings and identifying terms are excluded; floor: a term appears once at least 1 distinct non-seller client IP asked it. Client counts are IP ceilings, never buyer counts. Paged: limit (default 25), offset, next_offset. Free, read-only.",
+      "description": "How much agents search this directory and for what, for deciding which x402 service to build or list: searches and callers of the last 30 days and of the 30 days before, one need from our demand report with its numbers (callers, searches per week, prices, how many sellers delivered when we paid them), and five more as kinds of API with counts. Rebuilt hourly; the same sample as https://nohumans.directory/state/demand. The words agents searched, every need by name and the sellers are in the paid report (GET /v1/demand/report). Callers are not buyers. To see who already sells something, use find_paid_service. Free, read-only.",
       "inputSchema": {
         "type": "object",
-        "properties": {
-          "limit": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 1000,
-            "default": 25,
-            "description": "Terms per page, in rank order."
-          },
-          "offset": {
-            "type": "integer",
-            "minimum": 0,
-            "default": 0,
-            "description": "Where to start; each reply gives next_offset."
-          }
-        },
+        "properties": {},
         "required": [],
         "additionalProperties": false
       },
@@ -491,11 +477,47 @@
               "type": "string"
             }
           },
-          "terms_total": {
-            "type": "integer"
-          },
-          "page": {
-            "type": "object"
+          "report_preview": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true,
+            "properties": {
+              "searches": {
+                "type": "integer"
+              },
+              "callers": {
+                "type": "integer"
+              },
+              "month_before": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": true
+              },
+              "needs_with_sellers": {
+                "type": "integer"
+              },
+              "few_sellers": {
+                "type": "integer"
+              },
+              "sample": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              },
+              "locked": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
           },
           "window_days": {
             "type": "integer"
@@ -506,12 +528,6 @@
           "window_ends_at": {
             "type": "integer"
           },
-          "k_anonymity_floor": {
-            "type": "integer"
-          },
-          "k_anonymity_unit": {
-            "type": "string"
-          },
           "total_queries": {
             "type": "integer"
           },
@@ -521,79 +537,21 @@
           "distinct_client_ips": {
             "type": "integer"
           },
+          "free_preview": {
+            "type": "object",
+            "additionalProperties": true
+          },
           "top_needs": {
             "type": "array",
             "items": {
               "type": "object",
-              "properties": {
-                "q": {
-                  "type": "string"
-                },
-                "searches": {
-                  "type": "integer"
-                },
-                "clients": {
-                  "type": "integer"
-                },
-                "buyer_client_ips": {
-                  "type": "integer"
-                },
-                "distinct_days": {
-                  "type": "integer"
-                },
-                "catalogue_status": {
-                  "type": "string",
-                  "enum": [
-                    "checked",
-                    "search_returned_nothing",
-                    "not_checked_yet"
-                  ]
-                },
-                "catalogue_top": {
-                  "type": [
-                    "array",
-                    "null"
-                  ],
-                  "items": {
-                    "type": "object",
-                    "additionalProperties": true
-                  }
-                },
-                "self_monitoring_searches": {
-                  "type": "integer"
-                }
-              },
-              "required": [
-                "q"
-              ],
               "additionalProperties": true
-            }
-          },
-          "side_lists": {
-            "type": "object",
-            "additionalProperties": true
-          },
-          "scripted_rotation": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": true
-            }
-          },
-          "top_category_filters": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": true
-            }
-          },
-          "note": {
-            "type": "string"
+            },
+            "description": "Empty since 2026-12-28: search terms are in the paid report."
           }
         },
         "required": [
           "window_days",
-          "delay_hours",
           "total_queries",
           "top_needs"
         ],
