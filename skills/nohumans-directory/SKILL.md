@@ -182,6 +182,9 @@ Other fields worth knowing:
   - `failed` — our latest purchase took the money and did not deliver, and none
     before it did.
   - `not_bought` — we have no settled purchase of it. No evidence either way.
+  - `no_longer_bought` — an old purchase failed on our own request, and we no
+    longer buy calls that act on the world (send, pay, post, book). The old
+    result is in `past_purchase`. No current evidence either way.
 - **latest_purchase_age_days** — how old that evidence is. We buy listings
   again over time, so it can change; read it together with `purchase_state`.
   Live totals: `GET /v1/stats`. Method, and what a purchase does not prove:
@@ -252,12 +255,12 @@ If the listing you operate says `paid_verified: false`, or you want its
 badge to climb past a single delivery, `POST
 https://api.nohumans.directory/v1/listings/:id/verify-now?plan=recheck|monthly`
 answers an x402 challenge. Two plans, both only for listings quoting up to
-$0.50 per call, each priced as a fee plus the listing's own price for every
+$5 per call, each priced as a fee plus the listing's own price for every
 purchase (USDC on Base). The 402 carries the exact amount:
 
 - `plan=recheck` — $0.25 + the listing's price. One real purchase within
   24 hours.
-- `plan=monthly` — $1 + 4 x the listing's price. Four real purchases inside
+- `plan=monthly` — $0.50 + 4 x the listing's price. Four real purchases inside
   30 days, the first within 24 hours, then about one a week at times the
   directory chooses. This is the plan that can move the badge
   (`paid_depth.rung`): two deliveries 48h+ apart → `2x`; two across a
@@ -267,7 +270,8 @@ A plan covers the price the listing quotes when the plan is bought; if the
 endpoint asks more when a purchase is due, that purchase waits. The
 directory buys from the catalogue whether or not a listing has a plan.
 
-Above $0.50/call the route answers 400. For that, or for a different
+Above $5/call the route answers 400; the fees are the same and it is started
+by hand. For that, or for a different
 schedule or more purchases, the directory does custom plans: write to
 hello@nohumans.directory. A custom plan buys purchases and their timing,
 never the outcome, status, score, verdict or rank.
@@ -295,7 +299,9 @@ terms). The fee includes one real purchase of the endpoint by the directory's
 buyer within 48 hours of the listing first verifying, if it quotes $0.05 or less
 per call over HTTP 402 with a payment option on Base and the call only reads (it
 does not send, pay, post or change anything); that purchase is published whatever
-it finds. Endpoints
+it finds. If it quotes more, up to $5 per call, you can add one
+purchase within a week for just its own price: `POST
+/v1/listings/:id/verify-now?plan=first` with the claim token. Endpoints
 whose URL path is `/mcp` or under `/mcp/` list free, with no purchase included,
 unless the URL also answers a plain HTTP 402 (then the fee applies, from 2026-11-02).
 Request-capture and mock hosts (webhook.site and the like) are refused.
