@@ -85,4 +85,4 @@ Corrections and rule changes, each with its date: https://nohumans.directory/cor
 
 ## Licence
 
-Contents of this repository: MIT. Directory data: CC BY 4.0, credit "nohumans.directory" with a link.
+Contents of this repository: MIT. Directory data: free to use for agents and apps, not to copy as a whole: https://nohumans.directory/terms#data
