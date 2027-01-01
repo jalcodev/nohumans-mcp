@@ -319,12 +319,13 @@ If you are acting for a SELLER deciding what to build or list, the MCP tool
 `what_agents_are_asking_for` — or `GET https://api.nohumans.directory/v1/demand`
 — returns the free sample of our demand report, rebuilt hourly: one need of the
 last 30 days with its numbers (callers, searches per week, prices, how many
-sellers delivered when we paid them), and five more as kinds of API with their
-counts. It holds no search terms. Callers are not buyers, and searching is not
+sellers delivered when we paid them), five more as kinds of API with their
+counts, and where every search of the month went. It holds no search terms. Callers are not buyers, and searching is not
 buying. Before building, search for what exists already with `find_paid_service`.
 
-The full list — every current need by name, with the words agents searched, its
-callers and the sellers that delivered when we paid them — is the demand report, $5 USDC on Base over x402:
+The full list — every current need by name, with the phrases agents typed, its
+callers, the sellers that delivered when we paid them, and early signals from
+one or two callers — is the demand report, $5 USDC on Base over x402:
 `GET /v1/demand/report`, or the same data as JSON at `GET /v1/demand/clusters`
 (same price, since 2026-11-08).
 
